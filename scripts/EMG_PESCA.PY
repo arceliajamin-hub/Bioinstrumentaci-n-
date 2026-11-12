@@ -1,7 +1,5 @@
 """PESCA EMG — 1 pez a la vez · Raspberry Pi 3 · 20 FPS · ESP32 USB"""
-
 import pygame, random, math, time, json, os, threading, urllib.request
-os.environ["EMG_PORT"] = "COM3"
 
 try:
     import serial; from serial.tools import list_ports
@@ -23,13 +21,16 @@ def gcfg(c):
     try: json.dump(c,open(CFG_FILE,"w"),indent=2)
     except: pass
 
-URL="https://script.google.com/macros/s/AKfycbxCfgVNg0SL4Fln4dnU1C3NWmkZn5fAo4oiZojrPd2ARduhpElwBaIzziT7zu0rFkQK/exec"
+URL="https://script.google.com/macros/s/AKfycbxB-e8OpzTnFEayLGBNqTdJPkTfWXZdiRGk6Y0E8h8oca_aTpnWvyx_HcemcTEVpR0/exec"
 
 def sheets(d):
+    """Manda datos a Google Sheets. Apps Script redirige el POST con 302;
+    seguimos la redirección manualmente como GET para que llegue."""
     def _g():
         body=json.dumps(d).encode("utf-8")
         for intento in range(3):
             try:
+                # 1. POST inicial
                 req=urllib.request.Request(
                     URL, data=body,
                     headers={"Content-Type":"application/json"},
@@ -41,6 +42,7 @@ def sheets(d):
                         return
                 except urllib.error.HTTPError as e:
                     if e.code in (301,302,303,307,308):
+                        # Seguir redirección como GET
                         loc=e.headers.get("Location","")
                         if loc:
                             with urllib.request.urlopen(loc,timeout=12) as r2:
@@ -52,7 +54,16 @@ def sheets(d):
             time.sleep(1.5)
     threading.Thread(target=_g,daemon=True).start()
 
+def scap(cfg,n,pts,nivel):
+    sheets({"tipo":"captura","paciente":f"P{cfg['paciente']:02d}",
+            "pez":n,"puntos":pts,"nivel":nivel,
+            "emg_neto":round(cfg.get("_last_neto",0.0),3),
+            "timestamp":int(time.time())})
+
 # ── ESP32 ─────────────────────────────────────────────────
+# Firmware manda 4 campos @ 115200 baud:
+#   envDigital, emgNeto, reps, estado
+# Ejemplo: 0.42,0.38,3,ACTIVO
 class ESP32:
     def __init__(self):
         self._lk=threading.Lock(); self._d=None; self._t=0.0
@@ -64,7 +75,7 @@ class ESP32:
         while not self._stop.is_set():
             ports=sorted(list(list_ports.comports()),key=lambda p:0 if any(
                 k in((p.description or"")+" "+(p.manufacturer or"")).lower()
-                for k in("cp210","ch340","usb serial","silicon","wch")) else 1)
+                for k in("cp210","ch340","usb serial","silicon")) else 1)
             fijo=os.environ.get("EMG_PORT","").strip()
             for pto in([fijo] if fijo else [p.device for p in ports]):
                 if self._stop.is_set(): break
@@ -107,22 +118,30 @@ PECES=[
 def dpez(s,x,y,cb,bw,bh,mir=True,hl=False):
     osc=tuple(max(0,c-55) for c in cb)
     cla=tuple(min(255,c+60) for c in cb)
+    # Highlight
     if hl:
         pygame.draw.ellipse(s,AM,(x-bw//2-5,y-bh//2-5,bw+10,bh+10))
+    # Cola triangular
     if mir:
         cola=[(x-bw//2,y),(x-bw//2-bw//3,y-bh//2),(x-bw//2-bw//3,y+bh//2)]
     else:
         cola=[(x+bw//2,y),(x+bw//2+bw//3,y-bh//2),(x+bw//2+bw//3,y+bh//2)]
     pygame.draw.polygon(s,osc,cola)
+    # Cuerpo elipse
     pygame.draw.ellipse(s,cb,(x-bw//2,y-bh//2,bw,bh))
+    # Brillo superior (elipse pequeña clara)
     pygame.draw.ellipse(s,cla,(x-bw//4,y-bh//2+2,bw//2,bh//3))
+    # Aleta dorsal (triángulo redondeado con polígono)
     ax=x+bw//8 if mir else x-bw//8
     pygame.draw.polygon(s,osc,[(ax-bw//6,y-bh//2),(ax,y-bh//2-bh//2),(ax+bw//6,y-bh//2)])
+    # Aleta pectoral pequeña
     px2=x+bw//5 if mir else x-bw//5
     pygame.draw.ellipse(s,osc,(px2-bw//8,y,bw//4,bh//3))
+    # Ojo
     ex=x+bw//3 if mir else x-bw//3
     pygame.draw.circle(s,N,(ex,y-2),max(3,bh//5))
     pygame.draw.circle(s,B,(ex-1,y-3),max(1,bh//9))
+    # Boca
     mx=x+bw//2-2 if mir else x-bw//2+2
     pygame.draw.line(s,osc,(mx,y),(mx,y+bh//5),2)
 
@@ -130,7 +149,7 @@ class Pez:
     def __init__(self,nivel):
         d=PECES[nivel%len(PECES)]; self.nom=d[0]; self.cb=d[1]; self.pts=d[2]; self.nivel=nivel
         esc=1.6+nivel*0.22; self.bw=int(80*esc); self.bh=int(34*esc)
-        self.y=float(random.randint(100,350))
+        self.y=float(random.randint(100,350))   # siempre zona visible
         self.x=float(random.randint(100,PX-100))
         self.vx=random.choice([-1,1])*random.uniform(0.6+nivel*0.08,1.2+nivel*0.1)
         self.mir=self.vx>0; self.fase=random.uniform(0,6.28)
@@ -169,7 +188,7 @@ class Menu:
         cx=W//2
         self.bpm=Btn(cx-130,220,60,44,"−",GR); self.bpp=Btn(cx+70,220,60,44,"+",AZ)
         self.bdm=Btn(cx-100,300,50,38,"◀",GR); self.bdp=Btn(cx+50,300,50,38,"▶",AZ)
-        self.ses=int(cfg.get("duracion",60))
+        self.ses=cfg.get("duracion",60)         # duración sesión en segundos
         self.bsm=Btn(cx-100,370,50,38,"◀",GR); self.bsp=Btn(cx+50,370,50,38,"▶",AZ)
         self.bj =Btn(cx-110,428,220,48,"JUGAR",VE)
     def event(self,ev):
@@ -187,14 +206,19 @@ class Menu:
         for txt,y,f,c in[("PESCA EMG",60,self.f1,AM),("1 pez a la vez · ESP32",115,self.f2,GR)]:
             t=f.render(txt,True,c); s.blit(t,(cx-t.get_width()//2,y))
         pygame.draw.line(s,GR,(cx-160,148),(cx+160,148),1)
+        # Paciente
         t=self.f2.render("Paciente",True,B); s.blit(t,(cx-t.get_width()//2,185))
         self.bpm.draw(s,self.f1); self.bpp.draw(s,self.f1)
         pygame.draw.rect(s,(25,38,75),(cx-45,218,90,48)); pygame.draw.rect(s,AZ,(cx-45,218,90,48),2)
         pn=self.f1.render(f"P{self.pac:02d}",True,AM); s.blit(pn,(cx-pn.get_width()//2,228))
+
+        # Duración contracción
         t=self.f2.render("Duracion contraccion",True,B); s.blit(t,(cx-t.get_width()//2,278))
         self.bdm.draw(s,self.f1); self.bdp.draw(s,self.f1)
         pygame.draw.rect(s,(25,38,75),(cx-35,300,70,40)); pygame.draw.rect(s,VE,(cx-35,300,70,40),2)
         dn=self.f1.render(f"{self.dur}s",True,VE); s.blit(dn,(cx-dn.get_width()//2,310))
+
+        # Duración sesión
         t=self.f2.render("Duracion sesion",True,B); s.blit(t,(cx-t.get_width()//2,350))
         self.bsm.draw(s,self.f1); self.bsp.draw(s,self.f1)
         pygame.draw.rect(s,(25,38,75),(cx-40,370,80,40)); pygame.draw.rect(s,AZ,(cx-40,370,80,40),2)
@@ -212,100 +236,42 @@ class Juego:
         self.nivel=0; self.pts=0; self.msgs=[]; self.res=None
         self.ec="libre"; self.trap=None; self.t_cap=None
         self.t0=time.time(); self.fin=False
+        self.btn_fin=Btn(PX//2-90,H//2+36,180,44,"Regresar al menu",AZ)
         self.pez=Pez(0); self.conectado=False; self.err_esp="Esperando ESP32..."; self._last_m=None
         self.pbg=pygame.Surface((W-PX,H)); self.pbg.fill(PAN); pygame.draw.line(self.pbg,GR,(0,0),(0,H),2)
-        self.bajando=False
-        # ── Contador de segundos de contracción activa (estado libre) ──
-        self.t_contraccion=0.0   # segundos acumulados contrayendo en modo libre
-        self.btn_menu=Btn(PX//2-90,H//2+70,180,44,"MENU",AZ)
-        self._emg_muestras=[]
-        self._reps_final=0
 
     def event(self,ev):
-        if self.fin and self.btn_menu.ev(ev):
-            self.res="menu"
+        if self.fin and self.btn_fin.ev(ev): self.res="menu"
 
     def leer_esp32(self,muestra,pto,err):
         self.conectado=muestra is not None
         self.err_esp=f"USB {pto}" if self.conectado else (err or"Sin datos")
         if not muestra: self.emg=self.emg_c=0.0; return
+        # Firmware: emgNeto en mV, MVC calibrado ~2.5 mV → escalamos a 0-1
         self.emg=max(0.0,min(1.0, muestra["neto"] * self.cfg["ganancia"] / 2.5))
         self.emg_c=self.emg if muestra["activo"] else 0.0
         self._last_m=muestra
-        self.cfg["_last_neto"]=muestra["neto"]
-        neto=muestra["neto"]
-        if math.isfinite(neto):
-            self._emg_muestras.append(neto)
-        self._reps_final=muestra["reps"]
-
-    def _calcular_estadisticas(self):
-        muestras=self._emg_muestras
-        if not muestras:
-            return {"rms":0.0,"maximo":0.0,"minimo":0.0,"promedio":0.0,"n_muestras":0}
-        n=len(muestras)
-        rms=round(math.sqrt(sum(x*x for x in muestras)/n), 4)
-        maximo=round(max(muestras), 4)
-        activos=[x for x in muestras if x>0.01]
-        minimo=round(min(activos),4) if activos else 0.0
-        promedio=round(sum(muestras)/n, 4)
-        return {"rms":rms,"maximo":maximo,"minimo":minimo,"promedio":promedio,"n_muestras":n}
+        self.cfg["_last_neto"]=muestra["neto"]  # para Sheets
 
     def _nuevo_pez(self):
         self.nivel+=1; self.pez=Pez(self.nivel)
-        self.anz=0.0; self.cam=0.0
+        self.anz=0.0; self.cam=0.0  # anzuelo y cámara vuelven arriba
         self.prog=self.t_rep=0.0; self.ec="libre"; self.trap=self.t_cap=None
-        self.bajando=False
-        self.t_contraccion=0.0   # resetear contador al atrapar pez
 
     def update(self,dt):
         cfg=self.cfg; umb=cfg["umbral_min"]
-        if not self.conectado: self.t0+=dt; return
+        if not self.conectado: self.t0+=dt; return  # congelar reloj sin señal
         dur=cfg.get("duracion",60)
         tr=dur-(time.time()-self.t0)
         if tr<=0 and not self.fin:
-            self.fin=True; self.res=None
-            stats=self._calcular_estadisticas()
-            sheets({
-                "tipo":        "resumen",
-                "paciente":    f"P{cfg['paciente']:02d}",
-                "duracion":    int(dur),
-                "puntos":      self.pts,
-                "capturas":    self.nivel,
-                "reps":        self._reps_final,
-                "emg_rms":     stats["rms"],
-                "emg_maximo":  stats["maximo"],
-                "emg_minimo":  stats["minimo"],
-                "emg_promedio":stats["promedio"],
-                "n_muestras":  stats["n_muestras"],
-                "timestamp":   int(time.time())
-            })
-            return
+            self.fin=True; self.res="fin"
+            sheets({"tipo":"resumen","paciente":f"P{cfg['paciente']:02d}",
+                    "duracion":int(dur),"puntos":self.pts,"capturas":self.nivel,
+                    "timestamp":int(time.time())}); return
         if self.fin: return
         p=self.pez
-
         if self.ec=="libre":
-            dr=cfg["dur_contraccion"]   # segundos configurados en menú
-
-            if self.emg_c>=umb:
-                self.bajando=True
-                self.t_contraccion=min(dr, self.t_contraccion+dt)  # acumular, tope en dur
-            else:
-                self.bajando=False
-                self.t_contraccion=max(0.0, self.t_contraccion-dt) # decrece al soltar
-
-            if self.bajando:
-                # ── La profundidad a alcanzar es proporcional al tiempo
-                #    de contracción sobre dur_contraccion.
-                #    Al llegar a dur_contraccion segundos baja hasta el pez.
-                progreso=self.t_contraccion/max(0.1,dr)   # 0.0 → 1.0
-                objetivo=min(FONDO-10, p.y * progreso + 20)
-                if self.anz < objetivo:
-                    self.anz=min(objetivo, self.anz+cfg["vel_bajar"]*dt*FPS)
-                else:
-                    self.anz=max(0.0, self.anz-VSUB*dt*FPS)
-            else:
-                self.anz=max(0.0, self.anz-VSUB*dt*FPS)
-
+            self.anz=min(FONDO-10,self.anz+self.emg_c*cfg["vel_bajar"]*dt*FPS) if self.emg_c>0.02 else max(0.0,self.anz-VSUB*dt*FPS)
         self.cam+=((self.anz-(H-AGUA_Y)*0.5)-self.cam)*0.1; self.cam=max(0.0,self.cam)
         p.update()
         el=time.time()-self.t_cap if self.t_cap else 0
@@ -328,14 +294,13 @@ class Juego:
                 if self.prog>=1.0:
                     self.pts+=p.pts
                     self.msgs.append(Msg(f"+{p.pts}  {p.nom}!",ANZ_X,AGUA_Y+60,AM,2.5))
-                    self._nuevo_pez()
+                    scap(cfg,p.nom,p.pts,self.nivel); self._nuevo_pez()
             elif self.emg_c<umb*0.35: self.ec="pausa"; self.t_cap=time.time()
         elif self.ec=="pausa":
             self.anz=p.y
             if self.emg_c>=umb: self.ec="contrayendo"; self.t_cap=time.time()
             elif el>4.0:
                 p.atrapado=False; self.trap=self.t_cap=None; self.ec="libre"; self.prog=0.0
-                self.bajando=False; self.t_contraccion=0.0
                 self.msgs.append(Msg("Escapo! intenta de nuevo",ANZ_X,AGUA_Y+60,RO,2.0))
         self.msgs=[m for m in self.msgs if m.vivo()]
 
@@ -365,28 +330,11 @@ class Juego:
         s.blit(tn,(PX//2-tn.get_width()//2,6))
         for m in self.msgs: m.draw(s,self.f1)
 
-        # ── Contador de contracción visible en estado libre ──
-        if self.ec=="libre" and self.bajando:
-            dr=self.cfg["dur_contraccion"]
-            seg=self.t_contraccion
-            col_c=VE if seg<dr*0.6 else (AM if seg<dr*0.9 else RO)
-            txt_c=f"Contraccion: {seg:.1f}s / {int(dr)}s"
-            tc=self.f2.render(txt_c,True,col_c)
-            pygame.draw.rect(s,(10,20,50),(10,AGUA_Y+8,PX-20,30))
-            s.blit(tc,(PX//2-tc.get_width()//2, AGUA_Y+14))
-
         if self.ec!="libre":
             col={"descanso":AZ,"listo":AM,"contrayendo":VE,"pausa":RO}.get(self.ec,AZ)
             tit={"descanso":"DESCANSA","listo":"LISTO!","contrayendo":"MANTÉN!","pausa":"RECUPERA"}.get(self.ec,"")
             pygame.draw.rect(s,(10,20,50),(10,AGUA_Y+8,PX-20,66)); pygame.draw.rect(s,col,(10,AGUA_Y+8,PX-20,66),2)
             t=self.f1.render(tit,True,col); s.blit(t,(PX//2-t.get_width()//2,AGUA_Y+14))
-            # ── En estado contrayendo también muestra segundos ──
-            if self.ec=="contrayendo":
-                dr=self.cfg["dur_contraccion"]
-                seg_c=self.prog*dr
-                txt_seg=f"{seg_c:.1f}s / {int(dr)}s"
-                ts=self.f2.render(txt_seg,True,VE)
-                s.blit(ts,(PX//2-ts.get_width()//2, AGUA_Y+34))
             prog={"descanso":min(1,self.t_rep/max(.1,self.cfg["descanso_seg"])),"listo":1.0,
                   "contrayendo":self.prog,"pausa":self.prog}.get(self.ec,0)
             bx2=20; bw=PX-40; bh=12; by2=AGUA_Y+52
@@ -399,15 +347,20 @@ class Juego:
             for j,(txt,c) in enumerate([("ESP32 SIN SEÑAL",AM),(self.err_esp[:50],B)]):
                 t=(self.f1 if j==0 else self.f2).render(txt,True,c); s.blit(t,(PX//2-t.get_width()//2,H//2-35+j*38))
 
+        # Panel derecho — fondo oscuro para mejor contraste
         px=PX; pw=W-px; cx=px+pw//2
         pygame.draw.rect(s,(12,20,42),(px,0,pw,H))
         pygame.draw.line(s,(80,100,140),(px,0),(px,H),2)
         def tx(t,y,f,c): sv=f.render(t,True,c); s.blit(sv,(cx-sv.get_width()//2,y))
         def sep(y): pygame.draw.line(s,(60,80,120),(px+6,y),(W-6,y),1)
 
+        # Paciente
         tx(f"P{self.cfg['paciente']:02d}",6,self.f1,AM); sep(32)
+
+        # Nivel
         tx(f"Nivel {self.nivel+1}",36,self.f2,B); sep(56)
 
+        # Tiempo — tiempo restante + duración total
         tr=max(0,self.cfg.get("duracion",60)-(time.time()-self.t0))
         dur=self.cfg.get("duracion",60)
         col_t=RO if tr<15 else (AM if tr<60 else VE)
@@ -416,8 +369,10 @@ class Juego:
         tx(f"{mm}:{ss:02d}",60,self.f1,col_t)
         tx(f"de {dm}:{ds2:02d}",82,self.f3,B); sep(98)
 
+        # Puntos
         tx(str(self.pts),102,self.f1,AM); tx("puntos",124,self.f3,B); sep(140)
 
+        # Barra EMG
         tx("EMG",145,self.f3,B)
         bx2=px+8; bw=pw-16; bh=48; by2=160
         pygame.draw.rect(s,(22,30,52),(bx2,by2,bw,bh))
@@ -427,18 +382,21 @@ class Juego:
         pygame.draw.rect(s,(80,100,140),(bx2,by2,bw,bh),1)
         tx(f"{int(self.emg*100)}%",by2+bh+4,self.f2,B); sep(by2+bh+20)
 
+        # Estado
         st,sc={"libre":("Busca el pez",AZ),"descanso":("Descansa",AZ),"listo":("Listo!",AM),
                "contrayendo":("Mantén!",VE),"pausa":("Recupera",RO)}.get(self.ec,("—",B))
         iy=by2+bh+26
         pygame.draw.rect(s,(25,38,72),(px+6,iy,pw-12,34)); pygame.draw.rect(s,sc,(px+6,iy,pw-12,34),2)
         tx(st,iy+8,self.f2,sc); sep(iy+40)
 
+        # Métricas ESP32
         if self._last_m:
             m=self._last_m; ec=VE if m["activo"] else RO
             tx(f"{'ACTIVO' if m['activo'] else 'REPOSO'}  Reps:{m['reps']}",iy+46,self.f3,ec)
             tx(f"Neto:{m['neto']:.2f}  Env:{m['env']:.2f}mV",iy+60,self.f3,B)
             sep(iy+74)
 
+        # Pescados
         tx("Pescados:",iy+78,self.f3,B)
         for i in range(min(self.nivel,5)):
             d=PECES[i%len(PECES)]; col2=d[1]
@@ -448,20 +406,12 @@ class Juego:
         tx("[Esc] menu",H-14,self.f3,(100,120,160))
 
         if self.fin:
-            stats=self._calcular_estadisticas()
-            pygame.draw.rect(s,N,(0,H//2-95,PX,210)); pygame.draw.rect(s,AM,(0,H//2-95,PX,210),3)
-            lineas=[
-                ("SESION TERMINADA", AM, self.f1),
-                (f"Peces: {self.nivel}   Pts: {self.pts}", VE, self.f2),
-                (f"Reps:  {self._reps_final}", B,  self.f2),
-                (f"RMS:   {stats['rms']:.4f} mV",  AM, self.f3),
-                (f"Max:   {stats['maximo']:.4f} mV", VE, self.f3),
-                (f"Min:   {stats['minimo']:.4f} mV", AZ, self.f3),
-                (f"Prom:  {stats['promedio']:.4f} mV", B, self.f3),
-            ]
-            for j,(txt,c,f) in enumerate(lineas):
-                t=f.render(txt,True,c); s.blit(t,(PX//2-t.get_width()//2, H//2-82+j*26))
-            self.btn_menu.draw(s,self.f1)
+            pygame.draw.rect(s,N,(0,H//2-80,PX,200)); pygame.draw.rect(s,AM,(0,H//2-80,PX,200),3)
+            for j,(txt,c,f) in enumerate([
+                ("SESION TERMINADA",AM,self.f1),(f"Peces: {self.nivel}",VE,self.f2),
+                (f"Pts: {self.pts}",B,self.f2)]):
+                t=f.render(txt,True,c); s.blit(t,(PX//2-t.get_width()//2,H//2-68+j*36))
+            self.btn_fin.draw(s,self.f2)
 
 # ── APP ───────────────────────────────────────────────────
 class App:
