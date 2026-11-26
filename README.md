@@ -7,10 +7,10 @@ Proyecto de adquisición y clasificación de señales EMG para detectar extensi�
 
 | Código | Usuario GitHub | Rol | Herramienta IA |
 |--------|---------------|-----|----------------|
-| A01569361 | leligosi | Adquisición y hardware ESP32 | Claude |
-| A01564131 | — | Procesamiento de señal | Claude |
-| A00840999 | — | Machine learning | Claude |
-| A01564150 | — | Nube e integración | Claude |
+| A01564131  | Jaqueline | Adquisición y hardware ESP32 | Claude |
+| A00840999 | Arcelia | Procesamiento de señal | Claude |
+| A01569361 | Leslie | Machine learning | Claude |
+| A01564150 | Joel | Nube e integración | Claude |
 
 ---
 
