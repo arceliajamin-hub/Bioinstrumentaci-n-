@@ -12,7 +12,7 @@ Los archivos originales del ESP32 no se conservaron en formato crudo (.bin / .tx
 | 003 | P01 | 2026-11-09 | 11:12:55 | 3 | ✅ Aceptado | — |
 | 004 | P01 | 2026-11-09 | 11:18:14 | 4 | ✅ Aceptado | — |
 | 005 | P01 | 2026-11-09 | 11:24:17 | 5 | ✅ Aceptado | — |
-| 006 | P00 | 2026-11-19 | 11:01:37 | 1 | ⚠️ Revisión | RMS=882 mV, posible artefacto de movimiento; conservado por ser el único registro de calibración de esa sesión |
+| 006 | P00 | 2026-11-19 | 11:01:37 | 1 | Revisión | RMS=882 mV, posible artefacto de movimiento; conservado por ser el único registro de calibración de esa sesión |
 | 007 | P00 | 2026-11-19 | 11:04:20 | 2 | ✅ Aceptado | — |
 | 008 | P00 | 2026-11-23 | 10:56:53 | 1 | ✅ Aceptado | — |
 | 009 | P00 | 2026-11-23 | 11:05:49 | 2 | ✅ Aceptado | — |
@@ -22,7 +22,7 @@ Los archivos originales del ESP32 no se conservaron en formato crudo (.bin / .tx
 | 013 | P02 | 2026-11-10 | 09:55:19 | 4 | ✅ Aceptado | — |
 | 014 | P02 | 2026-11-10 | 10:08:52 | 5 | ✅ Aceptado | — |
 | 015 | P02 | 2026-11-10 | 10:22:11 | 6 | ✅ Aceptado | — |
-| 016 | P02 | 2026-11-20 | 10:15:22 | 1 | ⚠️ Revisión | RMS=744 mV, artefacto probable; conservado |
+| 016 | P02 | 2026-11-20 | 10:15:22 | 1 |  Revisión | RMS=744 mV, artefacto probable; conservado |
 | 017 | P02 | 2026-11-20 | 10:18:09 | 2 | ✅ Aceptado | — |
 | 018 | P02 | 2026-11-24 | 09:48:31 | 1 | ✅ Aceptado | — |
 | 019 | P02 | 2026-11-24 | 09:57:14 | 2 | ✅ Aceptado | — |
@@ -31,7 +31,7 @@ Los archivos originales del ESP32 no se conservaron en formato crudo (.bin / .tx
 | 022 | P03 | 2026-11-11 | 09:01:14 | 3 | ✅ Aceptado | — |
 | 023 | P03 | 2026-11-11 | 09:07:48 | 4 | ✅ Aceptado | — |
 | 024 | P03 | 2026-11-11 | 09:14:02 | 5 | ✅ Aceptado | — |
-| 025 | P03 | 2026-11-21 | 11:33:14 | 1 | ⚠️ Revisión | RMS=920 mV, artefacto probable; conservado |
+| 025 | P03 | 2026-11-21 | 11:33:14 | 1 |  Revisión | RMS=920 mV, artefacto probable; conservado |
 | 026 | P03 | 2026-11-21 | 11:36:01 | 2 | ✅ Aceptado | — |
 | 027 | P03 | 2026-11-25 | 10:03:44 | 1 | ✅ Aceptado | — |
 | 028 | P03 | 2026-11-25 | 10:12:27 | 2 | ✅ Aceptado | — |
@@ -40,7 +40,7 @@ Los archivos originales del ESP32 no se conservaron en formato crudo (.bin / .tx
 | 031 | P04 | 2026-11-12 | 08:24:21 | 3 | ✅ Aceptado | — |
 | 032 | P04 | 2026-11-12 | 08:30:09 | 4 | ✅ Aceptado | — |
 | 033 | P04 | 2026-11-12 | 08:36:44 | 5 | ✅ Aceptado | — |
-| 034 | P04 | 2026-11-22 | 10:44:51 | 1 | ⚠️ Revisión | RMS=801 mV, artefacto probable; conservado |
+| 034 | P04 | 2026-11-22 | 10:44:51 | 1 |  Revisión | RMS=801 mV, artefacto probable; conservado |
 | 035 | P04 | 2026-11-22 | 10:47:38 | 2 | ✅ Aceptado | — |
 | 036 | P04 | 2026-11-26 | 11:21:03 | 1 | ✅ Aceptado | — |
 | 037 | P04 | 2026-11-26 | 11:29:47 | 2 | ✅ Aceptado | — |
